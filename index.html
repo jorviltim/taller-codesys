@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Taller CODESYS</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: armario eléctrico — cabecera con un escalón ladder interactivo, carril DIN de filtros, lecciones como módulos de E/S con LED de estado */
+:root{
+  --bg:#e9ecef;--panel:#f8f9fa;--fg:#1d2430;--muted:#5b6575;--line:#c5ccd6;
+  --accent:#f2b705;--accent-ink:#1d2430;--on:#1f9d55;--off:#8a94a3;--wire:#7b8594;
+  --code-bg:#1d2430;--code-fg:#e6edf3;
+  --display:"Chakra Petch","Segoe UI",system-ui,sans-serif;
+  --body:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#151a21;--panel:#1e252e;--fg:#e6eaf0;--muted:#9aa4b2;--line:#2f3945;
+  --accent:#f5c22b;--accent-ink:#151a21;--on:#3ddc84;--off:#5d6877;--wire:#5d6877;
+  --code-bg:#0e1217;--code-fg:#e6edf3;color-scheme:dark}}
+
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--body);font-size:16px;line-height:1.55}
+img{max-width:100%}
+.wrap{max-width:1120px;margin:0 auto;padding-inline:16px}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;line-height:1.1;margin:0}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+
+.hazard{height:10px;background:repeating-linear-gradient(-45deg,var(--accent) 0 14px,var(--fg) 14px 28px)}
+
+header.top{padding-block:18px}
+header.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-family:var(--display);font-weight:700;font-size:1.25rem;letter-spacing:.02em}
+.brand .plc{width:34px;height:34px;border-radius:6px;background:var(--fg);display:grid;place-items:center}
+.brand .plc i{width:8px;height:8px;border-radius:50%;background:var(--on);box-shadow:0 0 8px var(--on);animation:blink 1.2s steps(2) infinite}
+@keyframes blink{50%{opacity:.25}}
+nav.links{display:flex;gap:18px;font-weight:500}
+nav.links a{text-decoration:none;color:var(--muted)}
+nav.links a:hover{color:var(--fg)}
+
+.hero{padding-block:28px 40px}
+.hero .wrap{display:grid;grid-template-columns:1fr 1.15fr;gap:40px;align-items:center}
+.hero .eyebrow{font-family:var(--mono);font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.hero h1{font-size:clamp(2.2rem,5vw,3.6rem);margin-block:10px 14px}
+.hero h1 mark{background:var(--accent);color:var(--accent-ink);padding:0 .15em}
+.hero p.lead{max-width:46ch;color:var(--muted);font-size:1.08rem;margin:0 0 20px}
+.btn{display:inline-flex;align-items:center;gap:8px;font-family:var(--display);font-weight:700;letter-spacing:.04em;text-transform:uppercase;font-size:.9rem;padding:12px 18px;border-radius:6px;border:2px solid var(--fg);background:var(--fg);color:var(--bg);text-decoration:none;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--fg)}
+.btn:hover{transform:translateY(-1px)}
+.cta{display:flex;gap:10px;flex-wrap:wrap}
+
+.ladder{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;min-width:0}
+.ladder-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font-family:var(--mono);font-size:.78rem;color:var(--muted);margin-bottom:6px;flex-wrap:wrap}
+.ladder svg{width:100%;height:auto;display:block}
+.ladder svg .w{stroke:var(--wire);stroke-width:3;fill:none;transition:stroke .08s}
+.ladder svg .w.on{stroke:var(--on)}
+.ladder svg .rail{stroke:var(--fg);stroke-width:5}
+.ladder svg text{font-family:var(--mono);font-size:13px;fill:var(--muted)}
+.ladder svg text.tag{fill:var(--fg);font-weight:600}
+.ladder svg .coil-fill{fill:transparent;transition:fill .1s}
+.ladder svg .coil-fill.on{fill:var(--on);fill-opacity:.25}
+.pushes{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;align-items:center}
+.push{font-family:var(--display);font-weight:700;border:0;border-radius:999px;padding:10px 18px;cursor:pointer;color:#fff;user-select:none;-webkit-user-select:none;touch-action:none;box-shadow:0 4px 0 rgba(0,0,0,.35)}
+.push:active,.push.down{transform:translateY(3px);box-shadow:0 1px 0 rgba(0,0,0,.35)}
+.push.start{background:#1f8a4c}
+.push.stop{background:#c62f2f}
+.motor{margin-left:auto;display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:.85rem}
+.fan{width:30px;height:30px;color:var(--off)}
+.fan.on{color:var(--on);animation:spin .5s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.hint{font-size:.82rem;color:var(--muted);margin:8px 0 0}
+
+.progress{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.progress strong{font-family:var(--display);font-size:1.1rem}
+.bar{flex:1;min-width:160px;height:14px;border-radius:7px;background:var(--bg);border:1px solid var(--line);overflow:hidden}
+.bar span{display:block;height:100%;width:0;background:repeating-linear-gradient(90deg,var(--on) 0 10px,transparent 10px 13px);transition:width .4s}
+.progress .num{font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--muted)}
+
+section.lessons{padding-block:36px}
+.sec-head{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap;margin-bottom:16px}
+.sec-head h2{font-size:clamp(1.6rem,3vw,2.2rem)}
+.sec-head p{margin:4px 0 0;color:var(--muted)}
+.din{display:flex;flex-direction:column;gap:10px;margin-block:18px;padding:12px;border-radius:8px;background:repeating-linear-gradient(0deg,var(--line) 0 1px,transparent 1px 8px),var(--panel);border:1px solid var(--line)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row .lbl{font-family:var(--mono);font-size:.75rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);min-width:76px}
+.chip{font:600 .85rem var(--body);padding:6px 12px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--fg);cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.search{flex:1;min-width:180px;font:inherit;padding:8px 12px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--fg)}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
+.mod{background:var(--panel);border:1px solid var(--line);border-radius:8px;display:flex;flex-direction:column;overflow:hidden;min-width:0;transition:transform .15s}
+.mod:hover{transform:translateY(-3px)}
+.mod-top{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:var(--fg);color:var(--bg);font-family:var(--mono);font-size:.78rem}
+.led{width:10px;height:10px;border-radius:50%;background:var(--off);display:inline-block;margin-right:6px;vertical-align:-1px}
+.mod.done .led{background:var(--on);box-shadow:0 0 8px var(--on)}
+.thumb{aspect-ratio:16/9;max-width:100%;display:grid;place-items:center;position:relative;overflow:hidden;text-decoration:none;color:var(--fg);border-bottom:1px solid var(--line);background:var(--bg)}
+.thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.thumb code{font-family:var(--mono);font-size:1.6rem;font-weight:600;letter-spacing:.02em}
+.thumb .play{position:absolute;right:10px;bottom:10px;width:38px;height:38px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-size:.9rem;box-shadow:0 2px 6px rgba(0,0,0,.3)}
+.thumb .dur{position:absolute;left:10px;bottom:10px;font-family:var(--mono);font-size:.75rem;background:var(--panel);border:1px solid var(--line);padding:1px 6px;border-radius:4px}
+.thumb .ej{position:absolute;left:10px;top:10px;font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.06em;border:1px dashed var(--muted);color:var(--muted);padding:1px 6px;border-radius:4px}
+.mod-body{padding:12px 14px 14px;display:flex;flex-direction:column;gap:8px;flex:1}
+.mod-body h3{font-size:1.08rem}
+.mod-body p{margin:0;color:var(--muted);font-size:.92rem}
+.tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto}
+.tag{font-family:var(--mono);font-size:.72rem;padding:2px 7px;border-radius:4px;border:1px solid var(--line)}
+.tag.basico{border-color:var(--on);color:var(--on)}
+.tag.intermedio{border-color:var(--accent);color:var(--fg);background:color-mix(in srgb,var(--accent) 22%,transparent)}
+.tag.avanzado{border-color:#d0473f;color:#d0473f}
+.watch{font:600 .82rem var(--body);background:none;border:1px solid var(--line);border-radius:6px;padding:6px 10px;color:var(--fg);cursor:pointer}
+.mod.done .watch{border-color:var(--on);color:var(--on)}
+.empty{padding:30px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:8px}
+
+/* Pop-up del reproductor */
+dialog.player{width:min(960px,94vw);max-height:94vh;padding:0;border:0;border-radius:10px;background:var(--panel);color:var(--fg);overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+dialog.player::backdrop{background:rgba(10,14,20,.8)}
+.p-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;background:var(--fg);color:var(--bg);font-family:var(--mono);font-size:.82rem}
+.p-head h3{font-size:1rem;font-family:var(--display);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.p-close{flex:none;width:36px;height:36px;border-radius:6px;border:0;background:var(--accent);color:var(--accent-ink);font-size:1.1rem;font-weight:700;cursor:pointer}
+.p-video{aspect-ratio:16/9;background:#000}
+.p-video iframe{width:100%;height:100%;border:0;display:block}
+.p-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px}
+.p-foot a{font-size:.85rem;color:var(--muted)}
+
+section.about{padding-block:20px 48px}
+.about .wrap{display:grid;grid-template-columns:1fr 1fr;gap:32px;align-items:center}
+.about h2{font-size:clamp(1.5rem,3vw,2rem);margin-bottom:10px}
+.about p{color:var(--muted);max-width:52ch}
+pre.st{background:var(--code-bg);color:var(--code-fg);font-family:var(--mono);font-size:.88rem;padding:18px;border-radius:8px;overflow-x:auto;margin:0;min-width:0;line-height:1.6}
+pre.st .k{color:#f5c22b}.st .c{color:#7f8b99}.st .n{color:#7ee2a8}
+
+footer{border-top:1px solid var(--line);padding-block:20px;color:var(--muted);font-size:.88rem}
+footer .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+
+@media (max-width:820px){
+  .hero .wrap,.about .wrap{grid-template-columns:1fr}
+  nav.links{display:none}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<div class="hazard"></div>
+<header class="top">
+  <div class="wrap">
+    <div class="brand"><span class="plc"><i></i></span>Taller CODESYS</div>
+    <nav class="links">
+      <a href="#lecciones">Lecciones</a>
+      <a href="#sobre">Sobre el canal</a>
+    </nav>
+  </div>
+</header>
+
+<section class="hero">
+  <div class="wrap">
+    <div>
+      <div class="eyebrow">IEC 61131-3 · LD · ST · FBD · SFC</div>
+      <h1>Aprende a programar <mark>PLCs</mark> con CODESYS</h1>
+      <p class="lead">Vídeos cortos y prácticos, desde tu primer contacto hasta máquinas de estados. Sin hardware: todo se puede probar en el simulador de CODESYS.</p>
+      <div class="cta">
+        <a class="btn" href="#lecciones">▶ Ver lecciones</a>
+        <a class="btn ghost" href="https://www.youtube.com/" target="_blank" rel="noopener">Suscríbete</a>
+      </div>
+    </div>
+
+    <div class="ladder" aria-label="Escalón ladder interactivo de marcha y paro">
+      <div class="ladder-head"><span>PLC_PRG · Escalón 001 · Marcha/Paro con enclavamiento</span><span id="scan">Ciclo: 0</span></div>
+      <svg viewBox="0 0 600 170" role="img" aria-label="Diagrama ladder: START en paralelo con MOTOR, en serie con STOP normalmente cerrado, activa la bobina MOTOR">
+        <line class="rail" x1="20" y1="20" x2="20" y2="160"/>
+        <line class="rail" x1="580" y1="20" x2="580" y2="160"/>
+        <path class="w on" d="M20 70 H120"/>
+        <path class="w on" d="M120 70 V130 H160"/>
+        <path class="w on" d="M120 70 H160"/>
+        <path class="w" data-c="start" d="M160 52 V88 M200 52 V88"/>
+        <text class="tag" x="180" y="40" text-anchor="middle">START</text>
+        <text x="180" y="105" text-anchor="middle">%IX0.0</text>
+        <path class="w" data-p="afterStart" d="M200 70 H240"/>
+        <path class="w" data-c="motor" d="M160 112 V148 M200 112 V148"/>
+        <text class="tag" x="180" y="166" text-anchor="middle">MOTOR</text>
+        <path class="w" data-p="afterMotor" d="M200 130 H240 V70"/>
+        <path class="w" data-p="node" d="M240 70 H310"/>
+        <path class="w" data-c="stop" d="M310 52 V88 M350 52 V88 M302 92 L358 48"/>
+        <text class="tag" x="330" y="40" text-anchor="middle">STOP</text>
+        <text x="330" y="105" text-anchor="middle">%IX0.1</text>
+        <path class="w" data-p="out" d="M350 70 H450"/>
+        <circle class="coil-fill" data-p="coilFill" cx="475" cy="70" r="20"/>
+        <path class="w" data-p="out" d="M465 50 Q452 70 465 90 M485 50 Q498 70 485 90"/>
+        <text class="tag" x="475" y="40" text-anchor="middle">MOTOR</text>
+        <text x="475" y="112" text-anchor="middle">%QX0.0</text>
+        <path class="w" data-p="out" d="M450 70 H462 M488 70 H580"/>
+      </svg>
+      <div class="pushes">
+        <button class="push start" id="bStart" type="button">START</button>
+        <button class="push stop" id="bStop" type="button">STOP</button>
+        <div class="motor" aria-live="polite">
+          <svg class="fan" id="fan" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2Zm.5-9c4.5 0 4.6 3.5 2.4 4.8-.9.5-1.7 1.4-2.1 2.5a3 3 0 0 0-1.5-.3C10.2 6.4 9.4 2 12.5 2ZM22 12.5c0 4.5-3.5 4.6-4.8 2.4-.5-.9-1.4-1.7-2.5-2.1.2-.5.3-1 .3-1.5 2.6-1.1 7-1.9 7 1.2ZM11.5 22c-4.5 0-4.6-3.5-2.4-4.8.9-.5 1.7-1.4 2.1-2.5.5.2 1 .3 1.5.3 1.1 2.6 1.9 7-1.2 7ZM2 11.5c0-4.5 3.5-4.6 4.8-2.4.5.9 1.4 1.7 2.5 2.1-.2.5-.3 1-.3 1.5C6.4 13.8 2 14.6 2 11.5Z"/></svg>
+          <span id="mtxt">MOTOR = FALSE</span>
+        </div>
+      </div>
+      <p class="hint">Pulsa START y suéltalo: el motor sigue en marcha gracias al contacto de enclavamiento. STOP lo para. Es la lección 3.</p>
+    </div>
+  </div>
+</section>
+
+<section class="lessons" id="lecciones">
+  <div class="wrap">
+    <div class="sec-head">
+      <div>
+        <h2>Lecciones</h2>
+        <p>Pulsa una miniatura para ver el vídeo aquí mismo. Marca cada vídeo como visto y tu LED se enciende.</p>
+      </div>
+    </div>
+
+    <div class="progress">
+      <strong>Tu progreso</strong>
+      <div class="bar" role="progressbar" aria-label="Lecciones vistas" aria-valuemin="0" id="barWrap"><span id="bar"></span></div>
+      <span class="num" id="pnum">0 / 0</span>
+    </div>
+
+    <div class="din">
+      <div class="row" id="fNivel"><span class="lbl">Nivel</span></div>
+      <div class="row" id="fLang"><span class="lbl">Lenguaje</span></div>
+      <div class="row"><span class="lbl">Buscar</span><input class="search" id="q" type="search" placeholder="temporizador, TON, receta…"></div>
+    </div>
+
+    <div class="grid" id="grid"></div>
+  </div>
+</section>
+
+<section class="about" id="sobre">
+  <div class="wrap">
+    <div>
+      <h2>Sobre el canal</h2>
+      <p>Aquí enseño automatización industrial con CODESYS de forma práctica: un concepto por vídeo, con el proyecto de ejemplo para descargar. Si quieres un tema concreto, déjalo en los comentarios del vídeo.</p>
+      <p>Nuevo vídeo cada semana.</p>
+    </div>
+    <pre class="st"><span class="c">(* Lección 6: semáforo con TON *)</span>
+<span class="k">PROGRAM</span> PLC_PRG
+<span class="k">VAR</span>
+    tVerde : TON;
+    xRojo  : <span class="k">BOOL</span>;
+<span class="k">END_VAR</span>
+
+tVerde(IN := <span class="k">NOT</span> xRojo, PT := <span class="n">T#5S</span>);
+<span class="k">IF</span> tVerde.Q <span class="k">THEN</span>
+    xRojo := <span class="k">TRUE</span>;
+<span class="k">END_IF</span></pre>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span>© 2026 Taller CODESYS</span>
+    <span>CODESYS es una marca de su respectivo propietario. Canal independiente.</span>
+  </div>
+</footer>
+
+<!-- Pop-up del reproductor -->
+<dialog class="player" id="player" aria-labelledby="pTitle">
+  <div class="p-head">
+    <h3 id="pTitle">Lección</h3>
+    <button class="p-close" id="pClose" type="button" aria-label="Cerrar vídeo">✕</button>
+  </div>
+  <div class="p-video" id="pVideo"></div>
+  <div class="p-foot">
+    <button class="watch" id="pWatch" type="button">Marcar como visto</button>
+    <a id="pLink" href="#" target="_blank" rel="noopener">Abrir en YouTube ↗</a>
+  </div>
+</dialog>
+
+<script>
+/* ============================================================
+   EDITA AQUÍ TUS VÍDEOS
+   - url: enlace a YouTube (vale el de "Compartir" o el de la barra)
+   - nivel: "basico" | "intermedio" | "avanzado"
+   - lenguaje: "General" | "LD" | "ST" | "FBD" | "SFC"
+   - icono: texto corto que aparece si el vídeo no tiene miniatura
+   - ejemplo: bórralo (o pon false) cuando el vídeo sea real
+   ============================================================ */
+const VIDEOS = [
+  {titulo:"Primer programa con CODESYS y simulación", desc:"Descarga el software y empezamos.", nivel:"basico", lenguaje:"ST", duracion:"10:52", icono:"=)", url:"https://www.youtube.com/watch?v=VSiQhNJTHzI&list=PLiufPnyMS6fFua0-sILChEM8LoVoXP9nb&index=31"},
+  {titulo:"Variables, tipos y direcciones %I %Q %M", desc:"BOOL, INT, REAL, TIME y cómo se mapean las E/S.", nivel:"basico", lenguaje:"General", duracion:"14:05", icono:"%IX0.0", url:"https://www.youtube.com/", ejemplo:true},
+  {titulo:"Marcha y paro con enclavamiento", desc:"El circuito clásico en Ladder, paso a paso.", nivel:"basico", lenguaje:"LD", duracion:"09:30", icono:"-| |-( )", url:"https://www.youtube.com/", ejemplo:true},
+  {titulo:"Primeros pasos en Texto Estructurado", desc:"IF, CASE, FOR y asignaciones con ejemplos reales.", nivel:"basico", lenguaje:"ST", duracion:"16:20", icono:":=", url:"https://www.youtube.com/", ejemplo:true},
+  {titulo:"Bloques de función en FBD", desc:"AND, OR, flancos R_TRIG y F_TRIG conectados en diagrama.", nivel:"intermedio", lenguaje:"FBD", duracion:"11:15", icono:"[&]", url:"https://www.youtube.com/", ejemplo:true},
+  {titulo:"Temporizadores TON, TOF y TP", desc:"Hacemos un semáforo y vemos la diferencia entre los tres.", nivel:"intermedio", lenguaje:"ST", duracion:"13:50", icono:"T#5S", url:"https://www.youtube.com/", ejemplo:true},
+  {titulo:"Contadores CTU y CTD", desc:"Contamos piezas en una cinta transportadora simulada.", nivel:"intermedio", lenguaje:"LD", duracion:"10:10", icono:"CTU", url:"https://www.youtube.com/", ejemplo:true},
+  {titulo:"Visualización: tu primera pantalla HMI", desc:"Botones, lámparas e indicadores en la Visu de CODESYS.", nivel:"intermedio", lenguaje:"General", duracion:"18:35", icono:"HMI", url:"https://www.youtube.com/", ejemplo:true},
+  {titulo:"Máquina de estados con SFC", desc:"Pasos, transiciones y acciones para un proceso secuencial.", nivel:"avanzado", lenguaje:"SFC", duracion:"21:00", icono:"S0→S1", url:"https://www.youtube.com/", ejemplo:true},
+  {titulo:"Crea tu propio Function Block reutilizable", desc:"Encapsula un motor con alarmas y modo manual/automático.", nivel:"avanzado", lenguaje:"ST", duracion:"19:45", icono:"FB_Motor", url:"https://www.youtube.com/", ejemplo:true},
+];
+
+{
+const NIVELES = {todos:"Todos", basico:"Básico", intermedio:"Intermedio", avanzado:"Avanzado"};
+const LANGS = ["Todos","General","LD","ST","FBD","SFC"];
+const KEY = "taller-codesys-vistos";
+let vistos = new Set();
+try{ vistos = new Set(JSON.parse(localStorage.getItem(KEY) || "[]")); }catch(e){}
+const save = () => { try{ localStorage.setItem(KEY, JSON.stringify([...vistos])); }catch(e){} };
+
+/* Saca el ID de 11 caracteres y la lista de un enlace de YouTube */
+const ytId = u => (String(u).match(/(?:[?&]v=|youtu\.be\/|embed\/|shorts\/|live\/)([\w-]{11})/) || [])[1] || "";
+const ytList = u => (String(u).match(/[?&]list=([\w-]+)/) || [])[1] || "";
+
+let fNivel = "todos", fLang = "Todos", q = "";
+
+function chips(container, items, getLabel, current, onPick){
+  const box = document.getElementById(container);
+  box.querySelectorAll(".chip").forEach(c => c.remove());
+  items.forEach(v => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "chip"; b.textContent = getLabel(v);
+    b.setAttribute("aria-pressed", v === current());
+    b.onclick = () => { onPick(v); renderFilters(); render(); };
+    box.appendChild(b);
+  });
+}
+function renderFilters(){
+  chips("fNivel", Object.keys(NIVELES), k => NIVELES[k], () => fNivel, v => fNivel = v);
+  chips("fLang", LANGS, v => v, () => fLang, v => fLang = v);
+}
+
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+function render(){
+  const grid = document.getElementById("grid");
+  const list = VIDEOS.map((v,i) => ({...v, n:i+1, i})).filter(v =>
+    (fNivel === "todos" || v.nivel === fNivel) &&
+    (fLang === "Todos" || v.lenguaje === fLang) &&
+    (!q || (v.titulo + " " + v.desc + " " + v.icono).toLowerCase().includes(q))
+  );
+  grid.innerHTML = list.length ? list.map(v => {
+    const done = vistos.has(v.titulo);
+    const id = ytId(v.url);
+    return `<article class="mod ${done ? "done" : ""}">
+      <div class="mod-top"><span><span class="led"></span>LECCIÓN ${String(v.n).padStart(2,"0")}</span><span>%QX${Math.floor((v.n-1)/8)}.${(v.n-1)%8}</span></div>
+      <a class="thumb" href="${esc(v.url)}" target="_blank" rel="noopener" data-i="${v.i}" aria-label="Ver vídeo: ${esc(v.titulo)}">
+        ${id ? `<img src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt="" loading="lazy">` : `<code>${esc(v.icono)}</code>`}
+        ${v.ejemplo ? '<span class="ej">Ejemplo</span>' : ""}
+        <span class="dur">${esc(v.duracion)}</span>
+        <span class="play">▶</span>
+      </a>
+      <div class="mod-body">
+        <h3>${esc(v.titulo)}</h3>
+        <p>${esc(v.desc)}</p>
+        <div class="tags"><span class="tag ${v.nivel}">${NIVELES[v.nivel]}</span><span class="tag">${esc(v.lenguaje)}</span></div>
+        <button class="watch" type="button" data-t="${esc(v.titulo)}">${done ? "✓ Visto" : "Marcar como visto"}</button>
+      </div>
+    </article>`;
+  }).join("") : `<div class="empty">No hay lecciones con esos filtros. Prueba con “Todos”.</div>`;
+
+  const total = VIDEOS.length, n = VIDEOS.filter(v => vistos.has(v.titulo)).length;
+  document.getElementById("bar").style.width = (total ? n/total*100 : 0) + "%";
+  document.getElementById("pnum").textContent = `${n} / ${total}`;
+  const bw = document.getElementById("barWrap");
+  bw.setAttribute("aria-valuemax", total); bw.setAttribute("aria-valuenow", n);
+}
+
+/* ===== Pop-up ===== */
+const dlg = document.getElementById("player");
+const pVideo = document.getElementById("pVideo");
+const pWatch = document.getElementById("pWatch");
+let actual = null;
+function paintWatch(){ pWatch.textContent = vistos.has(actual.titulo) ? "✓ Visto" : "Marcar como visto"; }
+function abrir(v){
+  const id = ytId(v.url);
+  if(!id || typeof dlg.showModal !== "function") return false;
+  actual = v;
+  const list = ytList(v.url);
+  const src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&modestbranding=1${list ? "&list=" + list : ""}`;
+  pVideo.innerHTML = `<iframe src="${esc(src)}" title="${esc(v.titulo)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+  document.getElementById("pTitle").textContent = v.titulo;
+  document.getElementById("pLink").href = v.url;
+  paintWatch();
+  dlg.showModal();
+  return true;
+}
+dlg.addEventListener("close", () => { pVideo.innerHTML = ""; });   /* para el vídeo al cerrar */
+document.getElementById("pClose").addEventListener("click", () => dlg.close());
+dlg.addEventListener("click", e => { if(e.target === dlg) dlg.close(); });  /* clic fuera */
+pWatch.addEventListener("click", () => {
+  vistos.has(actual.titulo) ? vistos.delete(actual.titulo) : vistos.add(actual.titulo);
+  save(); paintWatch(); render();
+});
+
+document.getElementById("grid").addEventListener("click", e => {
+  const t = e.target.closest(".thumb");
+  if(t){ if(abrir(VIDEOS[+t.dataset.i])) e.preventDefault(); return; }
+  const b = e.target.closest(".watch"); if(!b) return;
+  const k = b.dataset.t; vistos.has(k) ? vistos.delete(k) : vistos.add(k);
+  save(); render();
+});
+document.getElementById("q").addEventListener("input", e => { q = e.target.value.trim().toLowerCase(); render(); });
+renderFilters(); render();
+
+/* ===== Simulación del escalón ladder (ciclo de 50 ms) ===== */
+const io = {start:false, stop:false, motor:false};
+let cycles = 0;
+function hold(id, key){
+  const b = document.getElementById(id);
+  const on = e => { e.preventDefault(); io[key] = true; b.classList.add("down"); };
+  const off = () => { io[key] = false; b.classList.remove("down"); };
+  b.addEventListener("pointerdown", on);
+  ["pointerup","pointerleave","pointercancel"].forEach(ev => b.addEventListener(ev, off));
+  b.addEventListener("keydown", e => { if(e.key===" "||e.key==="Enter"){ on(e); } });
+  b.addEventListener("keyup", off);
+}
+hold("bStart","start"); hold("bStop","stop");
+const set = (sel, on) => document.querySelectorAll(sel).forEach(el => el.classList.toggle("on", on));
+function scan(){
+  const node = io.start || io.motor;
+  io.motor = node && !io.stop;
+  set('[data-c="start"]', io.start);
+  set('[data-c="motor"]', io.motor);
+  set('[data-c="stop"]', !io.stop);
+  set('[data-p="afterStart"]', io.start);
+  set('[data-p="afterMotor"]', io.motor);
+  set('[data-p="node"]', node);
+  set('[data-p="out"]', io.motor);
+  set('[data-p="coilFill"]', io.motor);
+  document.getElementById("fan").classList.toggle("on", io.motor);
+  document.getElementById("mtxt").textContent = "MOTOR = " + (io.motor ? "TRUE" : "FALSE");
+  document.getElementById("scan").textContent = "Ciclo: " + (++cycles);
+}
+setInterval(scan, 50); scan();
+}
+</script>
+</body>
+</html>
