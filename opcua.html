@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prueba OPC UA</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<style>
+/* VOICE: banco de pruebas técnico, claro, sin adornos
+   IDEA: panel frontal de armario partido en dos: Escritura (web → PLC) y Lectura (PLC → web)
+   PICTURE: potenciómetro giratorio a la izquierda, manómetro con aguja a la derecha
+   COLOUR and TYPE: chapa gris, azul para escritura, verde para lectura, amarillo seguridad; Chakra Petch + IBM Plex
+   LAYOUT: cabecera de conexión, dos columnas espejo, GVL y monitor de mensajes debajo */
+:root{color-scheme:light dark;
+  --bg:light-dark(#e6e9ed,#12161c);--panel:light-dark(#f8f9fa,#1b2129);--fg:light-dark(#1d2430,#e6eaf0);
+  --muted:light-dark(#5b6575,#9aa4b2);--line:light-dark(#c5ccd6,#2c3540);--accent:#f2b705;
+  --w:light-dark(#1f6fb2,#4ea3e8);--r:light-dark(#1f8a4c,#3ddc84);--danger:#c62f2f;--code:#0f141a;
+  --display:"Chakra Petch","Segoe UI",system-ui,sans-serif;--body:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,Consolas,monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 var(--body);overflow-x:clip}
+h1,h2,h3{font-family:var(--display);line-height:1.1;margin:0}
+button,input{font:inherit}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.hazard{height:8px;background:repeating-linear-gradient(-45deg,var(--accent) 0 14px,#1d2430 14px 28px)}
+.wrap{max-width:1240px;margin:0 auto;padding-inline:max(16px,3vw)}
+
+header{background:var(--panel);border-bottom:1px solid var(--line);padding-block:14px}
+header .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px}
+header h1{font-size:1.45rem;margin-right:auto}
+header h1 small{display:block;font:500 .8rem var(--body);color:var(--muted)}
+.conn{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.conn input{width:200px;font:15px var(--mono);padding:8px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--fg);min-height:40px}
+.pill{font:600 .78rem var(--mono);padding:4px 10px;border-radius:999px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.pill.ok{border-color:var(--r);color:var(--r)}.pill.bad{border-color:var(--danger);color:var(--danger)}
+.btn{font:700 .82rem var(--display);letter-spacing:.04em;text-transform:uppercase;min-height:40px;padding:8px 14px;border-radius:6px;border:2px solid var(--fg);background:var(--fg);color:var(--bg);cursor:pointer}
+.btn.ghost{background:transparent;color:var(--fg)}
+.sw{display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;font-size:.92rem}
+.sw input{position:absolute;opacity:0;width:1px;height:1px}
+.sw i{width:46px;height:26px;border-radius:13px;background:var(--line);position:relative;flex:none;transition:background .15s}
+.sw i::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.4);transition:transform .15s}
+.sw input:checked+i{background:var(--accent)}
+.sw input:checked+i::after{transform:translateX(20px)}
+.sw input:focus-visible+i{outline:3px solid var(--accent);outline-offset:2px}
+
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-block:18px}
+@media(max-width:900px){.cols{grid-template-columns:minmax(0,1fr)}}
+.col{border-radius:10px;border:1px solid var(--line);background:var(--panel);overflow:hidden}
+.col-h{padding:12px 16px;color:#fff;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.col-h h2{font-size:1.25rem}
+.col-h span{font:600 .8rem var(--mono);opacity:.9}
+.colw .col-h{background:var(--w)}.colr .col-h{background:var(--r)}
+.col-b{padding:14px;display:flex;flex-direction:column;gap:12px}
+
+/* Instrumentos */
+.inst{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px}
+@media(max-width:480px){.inst{grid-template-columns:minmax(0,1fr)}}
+.card{border:1px solid var(--line);border-radius:8px;padding:12px;background:var(--bg);display:flex;flex-direction:column;gap:8px}
+.card h3{font-size:1rem;display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}
+.var{font:600 .74rem var(--mono);color:var(--muted)}
+.knob{width:100%;max-width:220px;margin-inline:auto;display:block}
+.knob .ind{transform-box:view-box;transform-origin:100px 100px}
+input[type=range]{width:100%;accent-color:var(--w);height:28px}
+.big{font:600 1.6rem var(--mono);font-variant-numeric:tabular-nums;text-align:center;white-space:nowrap}
+.push{align-self:center;width:120px;height:120px;border-radius:50%;border:6px solid #2b333d;background:radial-gradient(circle at 35% 30%,#56b4ff,#1f6fb2 60%,#123f66);color:#fff;font:700 1rem var(--display);cursor:pointer;box-shadow:0 6px 0 #0d2a44;user-select:none;-webkit-user-select:none;touch-action:none}
+.push.down{transform:translateY(5px);box-shadow:0 1px 0 #0d2a44}
+.gauge{width:100%;max-width:320px;margin-inline:auto;display:block}
+.gauge .needle{transform-box:view-box;transform-origin:150px 140px;transition:transform .35s cubic-bezier(.3,1.4,.5,1)}
+.gauge text{font-family:var(--mono);fill:var(--muted);font-size:12px}
+.lamp{align-self:center;width:110px;height:110px;border-radius:50%;border:8px solid #2b333d;background:radial-gradient(circle at 35% 30%,#6b7480,#3a414b 70%);transition:background .15s,box-shadow .15s}
+.lamp.on{background:radial-gradient(circle at 35% 30%,#d6ffe6,#3ddc84 45%,#14823f);box-shadow:0 0 30px #3ddc84}
+.state{text-align:center;font:600 .9rem var(--mono)}
+
+/* Tipos de datos */
+.types{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media(max-width:560px){.types{grid-template-columns:minmax(0,1fr)}}
+.types .wide{grid-column:1/-1}
+.fld{display:grid;grid-template-columns:5.5em minmax(0,1fr);gap:6px;align-items:center;font-size:.85rem}
+.fld>span{font:.78rem var(--mono);color:var(--muted)}
+.fld input[type=text],.fld input[type=number]{font:15px var(--mono);padding:7px 8px;min-height:38px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--fg);width:100%}
+.fld input:invalid,.fld input.bad{border-color:var(--danger)}
+.send{align-self:flex-start;font:700 .78rem var(--display);text-transform:uppercase;letter-spacing:.04em;min-height:40px;padding:6px 14px;border-radius:6px;border:0;background:var(--w);color:#fff;cursor:pointer}
+.err{color:var(--danger);font-size:.8rem;min-height:1.1em;margin:0}
+.val{font:600 1rem var(--mono);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;padding:7px 8px;border-radius:6px;background:var(--panel);border:1px solid var(--line);min-height:38px}
+.ts{font:.72rem var(--mono);color:var(--muted)}
+.card.flash{animation:fl .6s}
+@keyframes fl{from{box-shadow:0 0 0 3px var(--r)}to{box-shadow:0 0 0 0 transparent}}
+
+.lower{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-bottom:28px}
+@media(max-width:900px){.lower{grid-template-columns:minmax(0,1fr)}}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px}
+.box h2{font-size:1.1rem;margin-bottom:8px}
+.box p{margin:0 0 10px;color:var(--muted);font-size:.9rem}
+pre{background:var(--code);color:#e6edf3;font:.8rem/1.55 var(--mono);padding:12px;border-radius:6px;overflow-x:auto;margin:0}
+pre .k{color:#f5c22b}pre .c{color:#7f8b99}
+.copy{float:right;font:600 .75rem var(--body);padding:4px 10px;border-radius:5px;border:1px solid var(--line);background:var(--bg);color:var(--fg);cursor:pointer}
+.mon h3{font:600 .8rem var(--mono);color:var(--muted);margin:10px 0 4px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="hazard"></div>
+<header>
+  <div class="wrap">
+    <h1>Prueba de tipos de datos OPC UA<small>Web ⇄ CODESYS a través del puente (WebSocket ⇄ OPC UA)</small></h1>
+    <div class="conn">
+      <input id="url" value="ws://localhost:8765" aria-label="Dirección del puente" spellcheck="false">
+      <button class="btn" id="bConn" type="button">Conectar</button>
+      <span class="pill" id="st">Desconectado</span>
+    </div>
+    <label class="sw" title="Sin PLC: lo que escribes aparece directamente en la lectura"><input type="checkbox" id="echo" checked><i></i>Modo prueba (eco sin PLC)</label>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="cols">
+    <!-- ================= ESCRITURA ================= -->
+    <section class="col colw" aria-labelledby="hW">
+      <div class="col-h"><h2 id="hW">Escritura · web → PLC</h2><span>GVL_Web.*W*</span></div>
+      <div class="col-b">
+        <div class="inst">
+          <div class="card">
+            <h3>Potenciómetro <span class="var">rW_Pot : REAL</span></h3>
+            <svg class="knob" viewBox="0 0 200 200" aria-hidden="true">
+              <circle cx="100" cy="100" r="88" fill="none" stroke="var(--line)" stroke-width="10" stroke-dasharray="415 553" transform="rotate(135 100 100)" stroke-linecap="round"/>
+              <circle id="kArc" cx="100" cy="100" r="88" fill="none" stroke="var(--w)" stroke-width="10" stroke-dasharray="0 553" transform="rotate(135 100 100)" stroke-linecap="round"/>
+              <circle cx="100" cy="100" r="66" fill="#2b333d"/>
+              <circle cx="100" cy="100" r="58" fill="#3b4552"/>
+              <g class="ind" id="kInd"><rect x="96" y="46" width="8" height="30" rx="4" fill="var(--accent)"/></g>
+            </svg>
+            <div class="big" id="potTxt">0.0</div>
+            <input type="range" id="pot" min="0" max="1000" step="0.1" value="0" aria-label="Potenciómetro de 0 a 1000">
+          </div>
+          <div class="card">
+            <h3>Pulsador <span class="var">xW_Pulsador : BOOL</span></h3>
+            <button class="push" id="push" type="button">PULSAR</button>
+            <div class="state" id="pushTxt">FALSE</div>
+          </div>
+        </div>
+        <div class="types" id="wTypes"></div>
+      </div>
+    </section>
+
+    <!-- ================= LECTURA ================= -->
+    <section class="col colr" aria-labelledby="hR">
+      <div class="col-h"><h2 id="hR">Lectura · PLC → web</h2><span>GVL_Web.*R*</span></div>
+      <div class="col-b">
+        <div class="inst">
+          <div class="card" id="cGauge">
+            <h3>Indicador <span class="var">rR_Gauge : REAL</span></h3>
+            <svg class="gauge" id="gauge" viewBox="0 0 300 210" aria-hidden="true"></svg>
+            <div class="big" id="gTxt">0.0</div>
+          </div>
+          <div class="card" id="cLamp">
+            <h3>Piloto <span class="var">xR_Piloto : BOOL</span></h3>
+            <div class="lamp" id="lamp"></div>
+            <div class="state" id="lampTxt">FALSE</div>
+          </div>
+        </div>
+        <div class="types" id="rTypes"></div>
+      </div>
+    </section>
+  </div>
+
+  <section class="lower">
+    <div class="box">
+      <h2>Variables para CODESYS</h2>
+      <p>Crea esto en tu proyecto, márcalo en la Configuración de símbolos con OPC UA y descárgalo al Control Win. Para probar sin la web, en el PLC puedes hacer <code>rR_Gauge := rW_Pot;</code> y <code>xR_Piloto := xW_Pulsador;</code>.</p>
+      <button class="copy" id="copy" type="button">Copiar</button>
+<pre id="gvl"><span class="k">TYPE</span> ST_Datos :
+<span class="k">STRUCT</span>
+    rValor  : <span class="k">REAL</span>;
+    diValor : <span class="k">DINT</span>;
+    xValor  : <span class="k">BOOL</span>;
+<span class="k">END_STRUCT</span>
+<span class="k">END_TYPE</span>
+
+<span class="k">VAR_GLOBAL</span>  <span class="c">(* GVL_Web *)</span>
+    <span class="c">(* Escritura: web → PLC *)</span>
+    stW_Struct  : ST_Datos;
+    aW_Ulint    : <span class="k">ARRAY</span>[0..4] <span class="k">OF</span> <span class="k">ULINT</span>;
+    xW_Bool     : <span class="k">BOOL</span>;
+    rW_Real     : <span class="k">REAL</span>;
+    sW_String   : <span class="k">STRING</span>(80);
+    siW_Sint    : <span class="k">SINT</span>;
+    rW_Pot      : <span class="k">REAL</span>;   <span class="c">(* 0..1000 *)</span>
+    xW_Pulsador : <span class="k">BOOL</span>;
+    <span class="c">(* Lectura: PLC → web *)</span>
+    stR_Struct  : ST_Datos;
+    aR_Ulint    : <span class="k">ARRAY</span>[0..4] <span class="k">OF</span> <span class="k">ULINT</span>;
+    xR_Bool     : <span class="k">BOOL</span>;
+    rR_Real     : <span class="k">REAL</span>;
+    sR_String   : <span class="k">STRING</span>(80);
+    siR_Sint    : <span class="k">SINT</span>;
+    rR_Gauge    : <span class="k">REAL</span>;   <span class="c">(* 0..1000 *)</span>
+    xR_Piloto   : <span class="k">BOOL</span>;
+<span class="k">END_VAR</span></pre>
+    </div>
+    <div class="box mon">
+      <h2>Monitor de mensajes</h2>
+      <p>Lo que la web manda al puente y lo último que recibe. ULINT viaja como texto porque JavaScript no guarda enteros de 64 bits sin perder precisión.</p>
+      <h3>Enviado</h3><pre id="mOut">—</pre>
+      <h3>Recibido</h3><pre id="mIn">—</pre>
+    </div>
+  </section>
+</main>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+/* ================= TIPOS Y VALIDACIÓN ================= */
+const DINT_MIN = -2147483648, DINT_MAX = 2147483647, ULINT_MAX = 18446744073709551615n;
+function realOk(t){ const v = Number(t); return t.trim() !== "" && isFinite(v) && Math.abs(v) <= 3.4028235e38 ? v : null; }
+function intOk(t, min, max){ const v = Number(t); return /^-?\d+$/.test(t.trim()) && v >= min && v <= max ? v : null; }
+function ulintOk(t){ t = t.trim(); if(!/^\d+$/.test(t)) return null; const b = BigInt(t); return b <= ULINT_MAX ? b.toString() : null; }
+function strOk(t){ return t.length <= 80 && [...t].every(c => c.charCodeAt(0) <= 255) ? t : null; }
+
+const TYPES = [
+  {id:"struct", t:"Estructura ST_Datos", w:"stW_Struct", r:"stR_Struct", wide:true},
+  {id:"arr", t:"ARRAY[0..4] OF ULINT", w:"aW_Ulint", r:"aR_Ulint", wide:true},
+  {id:"bool", t:"BOOL", w:"xW_Bool", r:"xR_Bool"},
+  {id:"real", t:"REAL", w:"rW_Real", r:"rR_Real"},
+  {id:"string", t:"STRING(80)", w:"sW_String", r:"sR_String", wide:true},
+  {id:"sint", t:"SINT (−128…127)", w:"siW_Sint", r:"siR_Sint"}
+];
+const fld = (lbl, input) => `<label class="fld"><span>${lbl}</span>${input}</label>`;
+const num = (id, v, extra="") => `<input type="text" inputmode="decimal" id="${id}" value="${v}" ${extra}>`;
+
+function writerHTML(T){
+  let body = "";
+  switch(T.id){
+    case "struct": body = fld("rValor REAL", num("w_s_r","12.5")) + fld("diValor DINT", num("w_s_d","-1000")) +
+      fld("xValor BOOL", `<input type="checkbox" id="w_s_x">`); break;
+    case "arr": body = [0,1,2,3,4].map(i => fld(`[${i}]`, num("w_a_"+i, String((i+1)*1000), 'inputmode="numeric"'))).join(""); break;
+    case "bool": body = fld("valor", `<input type="checkbox" id="w_b">`); break;
+    case "real": body = fld("valor", num("w_r","3.1416")); break;
+    case "string": body = fld("texto", `<input type="text" id="w_t" maxlength="80" value="Hola CODESYS">`); break;
+    case "sint": body = fld("valor", num("w_i","-5", 'inputmode="numeric"')); break;
+  }
+  return `<div class="card${T.wide ? " wide" : ""}"><h3>${T.t} <span class="var">${T.w}</span></h3>${body}
+    <p class="err" id="e_${T.id}"></p><button class="send" type="button" data-send="${T.id}">Enviar</button></div>`;
+}
+function readerHTML(T){
+  let body = "";
+  switch(T.id){
+    case "struct": body = ["rValor","diValor","xValor"].map(k => fld(k, `<div class="val" id="r_s_${k}">—</div>`)).join(""); break;
+    case "arr": body = [0,1,2,3,4].map(i => fld(`[${i}]`, `<div class="val" id="r_a_${i}">—</div>`)).join(""); break;
+    default: body = fld("valor", `<div class="val" id="r_${T.id}">—</div>`);
+  }
+  return `<div class="card${T.wide ? " wide" : ""}" id="rc_${T.id}"><h3>${T.t} <span class="var">${T.r}</span></h3>${body}<span class="ts" id="ts_${T.id}">sin datos</span></div>`;
+}
+$("wTypes").innerHTML = TYPES.map(writerHTML).join("");
+$("rTypes").innerHTML = TYPES.map(readerHTML).join("");
+
+/* Lee y valida un bloque de escritura. Devuelve {nombre: valor} o null */
+function collect(id){
+  const e = $("e_"+id); e.textContent = "";
+  const bad = (inp, msg) => { inp.classList.add("bad"); e.textContent = msg; return null; };
+  document.querySelectorAll(`#wTypes [id^="w_"]`).forEach(i => i.classList.remove("bad"));
+  switch(id){
+    case "struct": {
+      const r = realOk($("w_s_r").value); if(r === null) return bad($("w_s_r"), "rValor no es un REAL válido");
+      const d = intOk($("w_s_d").value, DINT_MIN, DINT_MAX); if(d === null) return bad($("w_s_d"), "diValor fuera de rango DINT");
+      return {stW_Struct:{rValor:r, diValor:d, xValor:$("w_s_x").checked}};
+    }
+    case "arr": {
+      const a = [];
+      for(let i = 0; i < 5; i++){ const v = ulintOk($("w_a_"+i).value); if(v === null) return bad($("w_a_"+i), `[${i}]: ULINT es entero de 0 a 18446744073709551615`); a.push(v); }
+      return {aW_Ulint:a};
+    }
+    case "bool": return {xW_Bool:$("w_b").checked};
+    case "real": { const r = realOk($("w_r").value); return r === null ? bad($("w_r"), "No es un REAL válido") : {rW_Real:r}; }
+    case "string": { const s = strOk($("w_t").value); return s === null ? bad($("w_t"), "Máx. 80 caracteres y sin emojis ni símbolos especiales") : {sW_String:s}; }
+    case "sint": { const v = intOk($("w_i").value, -128, 127); return v === null ? bad($("w_i"), "SINT es entero de −128 a 127") : {siW_Sint:v}; }
+  }
+}
+$("wTypes").addEventListener("click", ev => {
+  const b = ev.target.closest("[data-send]"); if(!b) return;
+  const v = collect(b.dataset.send); if(v) send(v);
+});
+/* BOOL: se envía al momento al cambiar */
+$("wTypes").addEventListener("change", ev => { if(ev.target.id === "w_b") send({xW_Bool:ev.target.checked}); });
+
+/* ================= COMUNICACIÓN ================= */
+let ws = null;
+const setSt = (t, c) => { $("st").textContent = t; $("st").className = "pill " + (c || ""); };
+function connect(){
+  if(ws){ ws.onclose = null; try{ ws.close(); }catch(e){} ws = null; setSt("Desconectado"); $("bConn").textContent = "Conectar"; return; }
+  setSt("Conectando…");
+  try{
+    ws = new WebSocket($("url").value.trim());
+    ws.onopen = () => { setSt("Conectado", "ok"); $("bConn").textContent = "Desconectar"; };
+    ws.onmessage = ev => { try{ const m = JSON.parse(ev.data); if(m && m.type === "read" && m.vars) applyRead(m.vars, ev.data); }catch(e){} };
+    ws.onerror = () => setSt("Sin conexión", "bad");
+    ws.onclose = () => { ws = null; setSt("Sin conexión", "bad"); $("bConn").textContent = "Conectar"; };
+  }catch(e){ ws = null; setSt("Dirección no válida", "bad"); }
+}
+$("bConn").addEventListener("click", connect);
+
+const ECHO = {stW_Struct:"stR_Struct", aW_Ulint:"aR_Ulint", xW_Bool:"xR_Bool", rW_Real:"rR_Real", sW_String:"sR_String", siW_Sint:"siR_Sint", rW_Pot:"rR_Gauge", xW_Pulsador:"xR_Piloto"};
+function send(vars){
+  const msg = JSON.stringify({type:"write", vars});
+  $("mOut").textContent = JSON.stringify({type:"write", vars}, null, 1);
+  if(ws && ws.readyState === 1){ try{ ws.send(msg); }catch(e){} }
+  if($("echo").checked){
+    const r = {}; for(const k in vars) r[ECHO[k]] = vars[k];
+    /* simula el redondeo de un REAL de 32 bits del PLC */
+    const f = x => Math.fround(x);
+    if("rR_Real" in r) r.rR_Real = f(r.rR_Real);
+    if("rR_Gauge" in r) r.rR_Gauge = f(r.rR_Gauge);
+    if(r.stR_Struct) r.stR_Struct = {...r.stR_Struct, rValor:f(r.stR_Struct.rValor)};
+    applyRead(r, JSON.stringify({type:"read", vars:r, eco:true}));
+  }
+}
+
+/* ================= LECTURA ================= */
+const showReal = v => { const n = Number(v); return isFinite(n) ? String(+n.toPrecision(7)) : "?"; };
+const boolTxt = v => v ? "TRUE" : "FALSE";
+function stamp(id){
+  $("ts_"+id).textContent = "actualizado " + new Date().toLocaleTimeString("es-ES");
+  const c = $("rc_"+id); c.classList.remove("flash"); void c.offsetWidth; c.classList.add("flash");
+}
+function applyRead(v, raw){
+  if(raw) $("mIn").textContent = raw.length > 2000 ? raw.slice(0,2000) + "…" : raw;
+  if(v.stR_Struct && typeof v.stR_Struct === "object"){
+    const s = v.stR_Struct;
+    if("rValor" in s) $("r_s_rValor").textContent = showReal(s.rValor);
+    if("diValor" in s) $("r_s_diValor").textContent = String(s.diValor);
+    if("xValor" in s) $("r_s_xValor").textContent = boolTxt(s.xValor);
+    stamp("struct");
+  }
+  if(Array.isArray(v.aR_Ulint)){ v.aR_Ulint.slice(0,5).forEach((x,i) => $("r_a_"+i).textContent = String(x)); stamp("arr"); }
+  if("xR_Bool" in v){ $("r_bool").textContent = boolTxt(v.xR_Bool); stamp("bool"); }
+  if("rR_Real" in v){ $("r_real").textContent = showReal(v.rR_Real); stamp("real"); }
+  if("sR_String" in v){ $("r_string").textContent = String(v.sR_String) || "(vacío)"; stamp("string"); }
+  if("siR_Sint" in v){ $("r_sint").textContent = String(v.siR_Sint); stamp("sint"); }
+  if("rR_Gauge" in v) setGauge(Number(v.rR_Gauge));
+  if("xR_Piloto" in v){ $("lamp").classList.toggle("on", !!v.xR_Piloto); $("lampTxt").textContent = boolTxt(v.xR_Piloto); }
+}
+
+/* ================= POTENCIÓMETRO ================= */
+const pot = $("pot");
+let potTimer = null, potPending = false;
+function drawKnob(v){
+  const f = v / 1000;
+  $("kInd").style.transform = `rotate(${-135 + f * 270}deg)`;
+  $("kArc").setAttribute("stroke-dasharray", `${(415 * f).toFixed(1)} 553`);
+  $("potTxt").textContent = v.toFixed(1);
+}
+pot.addEventListener("input", () => {
+  const v = Math.round(parseFloat(pot.value) * 10) / 10; drawKnob(v);
+  potPending = true;
+  if(!potTimer) potTimer = setInterval(() => {      /* como mucho 10 envíos por segundo */
+    if(potPending){ potPending = false; send({rW_Pot:Math.round(parseFloat(pot.value) * 10) / 10}); }
+    else { clearInterval(potTimer); potTimer = null; }
+  }, 100);
+});
+drawKnob(0);
+
+/* ================= PULSADOR (momentáneo) ================= */
+const push = $("push");
+let pushed = false;
+function setPush(on){
+  if(on === pushed) return; pushed = on;
+  push.classList.toggle("down", on); $("pushTxt").textContent = boolTxt(on);
+  send({xW_Pulsador:on});
+}
+push.addEventListener("pointerdown", e => { e.preventDefault(); push.setPointerCapture?.(e.pointerId); setPush(true); });
+["pointerup","pointercancel","lostpointercapture"].forEach(n => push.addEventListener(n, () => setPush(false)));
+push.addEventListener("keydown", e => { if((e.key === " " || e.key === "Enter") && !e.repeat){ e.preventDefault(); setPush(true); } });
+push.addEventListener("keyup", e => { if(e.key === " " || e.key === "Enter") setPush(false); });
+window.addEventListener("blur", () => setPush(false));   /* si se pierde el foco, el pulsador se suelta */
+
+/* ================= INDICADOR DE AGUJA ================= */
+const CX = 150, CY = 140, R = 110, SW = 240;
+const pt = (deg, r) => [CX + r * Math.sin(deg * Math.PI / 180), CY - r * Math.cos(deg * Math.PI / 180)];
+const arc = (a0, a1, r) => { const [x0,y0] = pt(a0,r), [x1,y1] = pt(a1,r); return `M${x0.toFixed(1)} ${y0.toFixed(1)} A${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`; };
+(function buildGauge(){
+  let s = `<path d="${arc(-120,120,R)}" fill="none" stroke="var(--line)" stroke-width="14" stroke-linecap="round"/>`;
+  s += `<path d="${arc(72,120,R)}" fill="none" stroke="#d0473f" stroke-width="14" stroke-linecap="round" opacity=".55"/>`;
+  s += `<path id="gArc" d="" fill="none" stroke="var(--r)" stroke-width="14" stroke-linecap="round"/>`;
+  for(let v = 0; v <= 1000; v += 50){
+    const a = -120 + v / 1000 * SW, major = v % 200 === 0;
+    const [x0,y0] = pt(a, R - 12), [x1,y1] = pt(a, R - (major ? 26 : 19));
+    s += `<line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}" stroke="var(--muted)" stroke-width="${major ? 2.5 : 1.2}"/>`;
+    if(major){ const [tx,ty] = pt(a, R - 42); s += `<text x="${tx.toFixed(1)}" y="${(ty + 4).toFixed(1)}" text-anchor="middle">${v}</text>`; }
+  }
+  s += `<g class="needle" id="needle"><path d="M${CX - 5} ${CY} L${CX} ${CY - R + 22} L${CX + 5} ${CY} Z" fill="var(--danger)"/></g>`;
+  s += `<circle cx="${CX}" cy="${CY}" r="11" fill="#2b333d"/><circle cx="${CX}" cy="${CY}" r="4" fill="var(--accent)"/>`;
+  $("gauge").innerHTML = s;
+})();
+function setGauge(v){
+  if(!isFinite(v)) return;
+  const c = Math.max(0, Math.min(1000, v)), a = -120 + c / 1000 * SW;
+  $("needle").style.transform = `rotate(${a}deg)`;
+  $("gArc").setAttribute("d", c > 0.5 ? arc(-120, a, R) : "");
+  $("gTxt").textContent = showReal(v);
+  $("gTxt").style.color = (v < 0 || v > 1000) ? "var(--danger)" : "";
+}
+setGauge(0);
+
+/* Copiar GVL */
+$("copy").addEventListener("click", async () => {
+  try{ await navigator.clipboard.writeText($("gvl").textContent); $("copy").textContent = "Copiado"; }
+  catch(e){ $("copy").textContent = "Selecciona y copia"; }
+  setTimeout(() => $("copy").textContent = "Copiar", 1800);
+});
+}
+</script>
+</body>
+</html>
