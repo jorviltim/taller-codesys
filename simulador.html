@@ -1,0 +1,511 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Simulador 4 servos</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<style>
+/* VOICE: banco de pruebas de taller, directo y técnico
+   IDEA: mesa de ensayo con 4 servos y su armario de mando (tarjetas = drivers)
+   PICTURE: mesa 3D con los 4 servos girando, grande arriba
+   COLOUR and TYPE: chapa gris, amarillo seguridad, un color por eje; Chakra Petch + IBM Plex
+   LAYOUT: cabecera con modo/seta, escena 3D, 4 drivers, registro + interfaz OPC UA */
+:root{color-scheme:light dark;
+  --bg:light-dark(#e6e9ed,#12161c);--panel:light-dark(#f8f9fa,#1b2129);--fg:light-dark(#1d2430,#e6eaf0);
+  --muted:light-dark(#5b6575,#9aa4b2);--line:light-dark(#c5ccd6,#2c3540);--accent:#f2b705;--accent-ink:#1d2430;
+  --on:light-dark(#1f9d55,#3ddc84);--danger:#c62f2f;--code:#0f141a;
+  --display:"Chakra Petch","Segoe UI",system-ui,sans-serif;--body:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,Consolas,monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 var(--body);overflow-x:clip}
+h1,h2,h3{font-family:var(--display);line-height:1.1;margin:0}
+button,input{font:inherit}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.hazard{height:8px;background:repeating-linear-gradient(-45deg,var(--accent) 0 14px,#1d2430 14px 28px)}
+.wrap{max-width:1280px;margin:0 auto;padding-inline:max(16px,3vw)}
+
+/* Cabecera */
+header{padding-block:14px;border-bottom:1px solid var(--line);background:var(--panel)}
+header .wrap{display:flex;align-items:center;gap:14px 22px;flex-wrap:wrap}
+header h1{font-size:1.45rem;margin-right:auto}
+header h1 small{display:block;font:500 .8rem var(--body);color:var(--muted)}
+.mode{display:flex;align-items:center;gap:10px;cursor:pointer;font-weight:600}
+.mode input{position:absolute;opacity:0;width:1px;height:1px}
+.sw{width:52px;height:28px;border-radius:14px;background:var(--line);position:relative;transition:background .15s;flex:none}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.4);transition:transform .15s}
+.mode input:checked+.sw{background:#19a7ce}
+.mode input:checked+.sw::after{transform:translateX(24px)}
+.mode input:focus-visible+.sw{outline:3px solid var(--accent);outline-offset:2px}
+.pill{font:600 .78rem var(--mono);padding:4px 10px;border-radius:999px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.pill.ok{border-color:var(--on);color:var(--on)}.pill.bad{border-color:var(--danger);color:var(--danger)}
+.ws{display:none;gap:6px;align-items:center}
+body.opc .ws{display:flex}
+.ws input{width:190px;font:14px var(--mono);padding:6px 8px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
+.estop{display:flex;align-items:center;gap:10px}
+.seta{width:64px;height:64px;border-radius:50%;border:6px solid var(--accent);background:radial-gradient(circle at 35% 30%,#ff6b6b,#b31b1b 60%,#7a0f0f);color:#fff;font:700 .62rem var(--display);letter-spacing:.04em;cursor:pointer;box-shadow:0 4px 0 rgba(0,0,0,.35)}
+.seta[aria-pressed=true]{transform:translateY(3px);box-shadow:0 1px 0 rgba(0,0,0,.35)}
+.btn{font:700 .82rem var(--display);letter-spacing:.04em;text-transform:uppercase;min-height:40px;padding:8px 12px;border-radius:6px;border:2px solid var(--fg);background:transparent;color:var(--fg);cursor:pointer}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+
+/* Banner de emergencia */
+.alarm{display:none;background:var(--danger);color:#fff;font-weight:600;padding:10px 0}
+body.emg .alarm{display:block}
+
+/* Escena */
+.stage{position:relative;height:clamp(320px,50vh,540px);margin-top:16px;border-radius:10px;border:1px solid var(--line);overflow:hidden;background:linear-gradient(180deg,light-dark(#dfe4ea,#1a2029),light-dark(#c9d0d8,#0e1217))}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.stage .hint{position:absolute;left:12px;bottom:10px;font:.78rem var(--mono);color:var(--muted);background:var(--panel);padding:2px 8px;border-radius:4px;border:1px solid var(--line)}
+.stage .nogl{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);padding:20px;text-align:center}
+.opcbadge{position:absolute;right:12px;top:10px;display:none;font:700 .8rem var(--display);background:#19a7ce;color:#fff;padding:4px 10px;border-radius:4px}
+body.opc .opcbadge{display:block}
+
+/* Drivers */
+.axes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-block:16px}
+@media(max-width:1100px){.axes{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.axes{grid-template-columns:minmax(0,1fr)}}
+.ax{background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden;display:flex;flex-direction:column}
+.ax-top{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 12px;background:var(--c);color:#111;font:700 .95rem var(--display)}
+.st{font:600 .72rem var(--mono);background:rgba(0,0,0,.18);padding:2px 7px;border-radius:4px;white-space:nowrap}
+.ax.err .st{background:var(--danger);color:#fff}
+.read{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;padding:12px;border-bottom:1px solid var(--line)}
+.read div{display:flex;flex-direction:column}
+.read span{font-size:.75rem;color:var(--muted)}
+.read b{font:600 1.5rem var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.read b.sm{font-size:1rem}
+fieldset{border:0;margin:0;padding:12px;display:flex;flex-direction:column;gap:10px}
+fieldset:disabled{opacity:.45}
+.f{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end}
+.f label{display:flex;flex-direction:column;font-size:.78rem;color:var(--muted);gap:3px}
+.f input{font:16px var(--mono);padding:8px;min-height:40px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--fg);width:100%}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.b{font:700 .8rem var(--display);letter-spacing:.03em;text-transform:uppercase;min-height:44px;padding:8px 10px;border-radius:6px;border:0;cursor:pointer;color:#fff;background:#3b4552;box-shadow:0 3px 0 rgba(0,0,0,.3)}
+.b:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(0,0,0,.3)}
+.b.go{background:#1f6fb2}.b.run{background:#1f8a4c}.b.stop{background:var(--danger)}.b.home{background:#6a4fb3}
+.b.run.on{outline:3px solid var(--on);outline-offset:2px}
+.homev{font:.78rem var(--mono);color:var(--muted)}
+
+/* Registro e interfaz */
+.lower{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:14px;margin-bottom:28px}
+@media(max-width:900px){.lower{grid-template-columns:minmax(0,1fr)}}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px}
+.box h2{font-size:1.1rem;margin-bottom:8px}
+.log{list-style:none;margin:0;padding:0;font:.82rem var(--mono);max-height:260px;overflow:auto}
+.log li{padding:4px 0;border-bottom:1px dashed var(--line);display:flex;gap:8px}
+.log time{color:var(--muted);flex:none}
+.log .src{flex:none;font-weight:600}
+.box p{margin:0 0 10px;color:var(--muted);font-size:.92rem}
+pre{background:var(--code);color:#e6edf3;font:.8rem/1.55 var(--mono);padding:12px;border-radius:6px;overflow-x:auto;margin:0}
+pre .k{color:#f5c22b}pre .c{color:#7f8b99}
+.copy{float:right;font:600 .75rem var(--body);padding:4px 10px;border-radius:5px;border:1px solid var(--line);background:var(--bg);color:var(--fg);cursor:pointer}
+footer{color:var(--muted);font-size:.82rem;padding-block:0 24px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="hazard"></div>
+<header>
+  <div class="wrap">
+    <h1>Mesa de 4 servos<small>Simulador para CODESYS · modo local o por OPC UA</small></h1>
+    <label class="mode" title="Con el interruptor activado, el simulador obedece a CODESYS y no a los botones de la página">
+      <input type="checkbox" id="opcSw"><span class="sw"></span>Simular por OPC UA
+    </label>
+    <div class="ws">
+      <input id="wsUrl" value="ws://localhost:8765" aria-label="Dirección del puente OPC UA" spellcheck="false">
+      <span class="pill" id="wsSt">Desconectado</span>
+    </div>
+    <div class="estop">
+      <button class="seta" id="seta" type="button" aria-pressed="false" aria-label="Paro de emergencia">EMERG.</button>
+      <button class="btn" id="rearme" type="button" disabled>Rearme</button>
+    </div>
+  </div>
+</header>
+<div class="alarm"><div class="wrap" id="alarmTxt">PARO DE EMERGENCIA ACTIVO: todos los ejes detenidos. Libera la seta y pulsa Rearme.</div></div>
+
+<main class="wrap">
+  <div class="stage" id="stage">
+    <span class="opcbadge">MANDO: CODESYS (OPC UA)</span>
+    <span class="hint">Arrastra para girar · rueda para zoom · positivo = antihorario visto desde arriba</span>
+  </div>
+
+  <section class="axes" id="axes" aria-label="Drivers de los ejes"></section>
+
+  <section class="lower">
+    <div class="box">
+      <h2>Registro</h2>
+      <ul class="log" id="log"></ul>
+    </div>
+    <div class="box">
+      <h2>Interfaz para CODESYS (GVL_Sim)</h2>
+      <p>Con el interruptor «Simular por OPC UA» activado, los botones de los ejes se bloquean y el simulador lee estas variables. Las órdenes se ejecutan por flanco de subida, igual que el <code>Execute</code> de PLCopen. La seta de la página funciona siempre, en cualquier modo.</p>
+      <button class="copy" id="copy" type="button">Copiar</button>
+<pre id="gvl"><span class="c">(* Órdenes: CODESYS → simulador *)</span>
+<span class="k">TYPE</span> ST_SimAxisCmd :
+<span class="k">STRUCT</span>
+    xExecuteAbs : <span class="k">BOOL</span>;  <span class="c">(* flanco: posicionar en absoluto *)</span>
+    xMoveVel    : <span class="k">BOOL</span>;  <span class="c">(* flanco: marcha continua      *)</span>
+    xStop       : <span class="k">BOOL</span>;  <span class="c">(* flanco: paro con rampa       *)</span>
+    xSetHome    : <span class="k">BOOL</span>;  <span class="c">(* flanco: guardar pos. actual como Home *)</span>
+    xHome       : <span class="k">BOOL</span>;  <span class="c">(* flanco: ir a Home           *)</span>
+    rPosition   : <span class="k">REAL</span>;  <span class="c">(* grados                      *)</span>
+    rVelocity   : <span class="k">REAL</span>;  <span class="c">(* grados/s; signo = sentido   *)</span>
+<span class="k">END_STRUCT</span>
+<span class="k">END_TYPE</span>
+
+<span class="c">(* Estado: simulador → CODESYS *)</span>
+<span class="k">TYPE</span> ST_SimAxisSts :
+<span class="k">STRUCT</span>
+    rActPos : <span class="k">REAL</span>;
+    rActVel : <span class="k">REAL</span>;
+    rHome   : <span class="k">REAL</span>;
+    xBusy   : <span class="k">BOOL</span>;
+    xDone   : <span class="k">BOOL</span>;
+    xError  : <span class="k">BOOL</span>;
+    sEstado : <span class="k">STRING</span>(20);
+<span class="k">END_STRUCT</span>
+<span class="k">END_TYPE</span>
+
+<span class="k">VAR_GLOBAL</span>
+    aCmd        : <span class="k">ARRAY</span>[1..4] <span class="k">OF</span> ST_SimAxisCmd;
+    aSts        : <span class="k">ARRAY</span>[1..4] <span class="k">OF</span> ST_SimAxisSts;
+    xEmergencia : <span class="k">BOOL</span>;  <span class="c">(* TRUE = emergencia pedida por el PLC *)</span>
+    xRearme     : <span class="k">BOOL</span>;  <span class="c">(* flanco: rearme                       *)</span>
+    xEmgActiva  : <span class="k">BOOL</span>;  <span class="c">(* estado devuelto por el simulador     *)</span>
+<span class="k">END_VAR</span></pre>
+    </div>
+  </section>
+  <footer>Prototipo sin comunicación: en modo local todo se mueve con los botones de la página. El puente OPC UA (WebSocket) se conectará más adelante.</footer>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+/* ================= MODELO DE LOS EJES ================= */
+const AXES = [
+  {name:"Eje 1", color:"#f2b705"}, {name:"Eje 2", color:"#19a7ce"},
+  {name:"Eje 3", color:"#e0457b"}, {name:"Eje 4", color:"#3fb950"}
+].map(a => ({...a, pos:0, vel:0, mode:"idle", target:0, vmax:90, vTarget:0, acc:360, home:0, done:false, error:false}));
+const VMAX = 720;          /* °/s límite */
+const QSTOP_ACC = 2000;    /* °/s² rampa de parada de emergencia */
+try{ const h = JSON.parse(localStorage.getItem("sim4-home") || "null"); if(Array.isArray(h)) h.forEach((v,i)=>{ if(AXES[i] && isFinite(v)) AXES[i].home = +v; }); }catch(e){}
+const saveHome = () => { try{ localStorage.setItem("sim4-home", JSON.stringify(AXES.map(a=>a.home))); }catch(e){} };
+
+let opcMode = false, emgLocal = false, emgPlc = false, emgLatched = false;
+const emgActive = () => emgLocal || emgPlc;
+
+/* ================= REGISTRO ================= */
+const logEl = document.getElementById("log");
+function log(src, msg){
+  const li = document.createElement("li");
+  const t = new Date().toLocaleTimeString("es-ES");
+  li.innerHTML = `<time></time><span class="src"></span><span></span>`;
+  li.children[0].textContent = t; li.children[1].textContent = src; li.children[2].textContent = msg;
+  logEl.prepend(li);
+  while(logEl.children.length > 40) logEl.lastChild.remove();
+}
+
+/* ================= ÓRDENES (comunes a página y OPC UA) ================= */
+const clampV = v => Math.max(-VMAX, Math.min(VMAX, v));
+function cmd(i, name, p, src){
+  const a = AXES[i];
+  if(!a) return;
+  const bloqueado = (emgLatched || a.error) && name !== "stop" && name !== "setHome";
+  if(bloqueado){ log(src, `${a.name}: orden «${name}» rechazada (emergencia/error)`); return; }
+  switch(name){
+    case "moveAbs":
+      if(!isFinite(p.pos) || !isFinite(p.vel) || p.vel === 0){ log(src, `${a.name}: posición o velocidad no válida`); return; }
+      a.mode = "abs"; a.target = p.pos; a.vmax = Math.min(Math.abs(p.vel), VMAX); a.done = false;
+      log(src, `${a.name}: posicionar a ${p.pos.toFixed(2)}° a ${a.vmax.toFixed(0)}°/s`); break;
+    case "moveVel":
+      if(!isFinite(p.vel) || p.vel === 0){ log(src, `${a.name}: velocidad no válida`); return; }
+      a.mode = "vel"; a.vTarget = clampV(p.vel); a.done = false;
+      log(src, `${a.name}: marcha continua a ${a.vTarget.toFixed(0)}°/s`); break;
+    case "stop":
+      if(a.mode !== "idle"){ a.mode = "stop"; log(src, `${a.name}: paro`); } break;
+    case "setHome":
+      a.home = a.pos; saveHome(); log(src, `${a.name}: Home guardado en ${a.pos.toFixed(2)}°`); break;
+    case "goHome":
+      cmd(i, "moveAbs", {pos:a.home, vel:p.vel}, src); if(a.mode === "abs") a.mode = "home"; break;
+  }
+}
+const stopAll = (src, why) => { AXES.forEach((a,i) => cmd(i, "stop", {}, src)); if(why) log(src, why); };
+
+/* ================= EMERGENCIA ================= */
+const seta = document.getElementById("seta"), rearme = document.getElementById("rearme");
+function updEmg(){
+  if(emgActive() && !emgLatched){
+    emgLatched = true;
+    AXES.forEach(a => { if(a.mode !== "idle") a.mode = "qstop"; a.error = true; });
+    log("SEGURIDAD", "Paro de emergencia: parada rápida de todos los ejes");
+  }
+  document.body.classList.toggle("emg", emgLatched);
+  rearme.disabled = !emgLatched || emgActive();
+}
+seta.addEventListener("click", () => {
+  emgLocal = !emgLocal; seta.setAttribute("aria-pressed", emgLocal);
+  if(!emgLocal) log("SEGURIDAD", "Seta liberada: falta rearmar");
+  updEmg();
+});
+function doRearme(src){
+  if(emgActive() || !emgLatched) return;
+  if(AXES.some(a => a.vel !== 0)){ log(src, "Rearme rechazado: hay ejes aún en movimiento"); return; }
+  emgLatched = false; AXES.forEach(a => { a.error = false; a.mode = "idle"; });
+  log(src, "Rearme correcto: ejes listos (no arrancan solos)"); updEmg();
+}
+rearme.addEventListener("click", () => doRearme("Página"));
+
+/* ================= TARJETAS DE LOS DRIVERS ================= */
+const axesEl = document.getElementById("axes");
+axesEl.innerHTML = AXES.map((a,i) => `
+<article class="ax" id="ax${i}" style="--c:${a.color}">
+  <div class="ax-top"><span>${a.name}</span><span class="st" id="st${i}">Standstill</span></div>
+  <div class="read">
+    <div><span>Posición actual</span><b id="p${i}">0.00°</b></div>
+    <div><span>Velocidad</span><b id="v${i}">0°/s</b></div>
+    <div><span>Home</span><b class="sm" id="h${i}">0.00°</b></div>
+    <div><span>Done</span><b class="sm" id="d${i}">FALSE</b></div>
+  </div>
+  <fieldset class="ctl">
+    <div class="f">
+      <label>Posición destino (°)<input type="number" step="0.1" value="90" id="tp${i}" inputmode="decimal"></label>
+      <button class="b go" type="button" data-act="moveAbs" data-i="${i}">Posicionar</button>
+    </div>
+    <div class="f">
+      <label>Velocidad (°/s, signo = sentido)<input type="number" step="1" value="90" id="tv${i}" inputmode="decimal"></label>
+      <button class="b run" type="button" data-act="moveVel" data-i="${i}" id="run${i}">Marcha continua</button>
+    </div>
+    <button class="b stop" type="button" data-act="stop" data-i="${i}">Paro</button>
+    <div class="row2">
+      <button class="b home" type="button" data-act="setHome" data-i="${i}">Guardar Home</button>
+      <button class="b home" type="button" data-act="goHome" data-i="${i}">Ir a Home</button>
+    </div>
+  </fieldset>
+</article>`).join("");
+
+axesEl.addEventListener("click", e => {
+  const b = e.target.closest("[data-act]"); if(!b || opcMode) return;
+  const i = +b.dataset.i;
+  const pos = parseFloat(document.getElementById("tp"+i).value);
+  const vel = parseFloat(document.getElementById("tv"+i).value);
+  cmd(i, b.dataset.act, {pos, vel}, "Página");
+});
+
+/* ================= MODO OPC UA ================= */
+const opcSw = document.getElementById("opcSw"), wsSt = document.getElementById("wsSt"), wsUrl = document.getElementById("wsUrl");
+const blankCmd = () => ({xExecuteAbs:false, xMoveVel:false, xStop:false, xSetHome:false, xHome:false, rPosition:0, rVelocity:60});
+let opcIn = {aCmd:AXES.map(blankCmd), xEmergencia:false, xRearme:false};
+let opcPrev = JSON.parse(JSON.stringify(opcIn));
+let ws = null, wsTimer = null;
+
+function setWs(txt, cls){ wsSt.textContent = txt; wsSt.className = "pill " + (cls || ""); }
+function setMode(on){
+  opcMode = on;
+  document.body.classList.toggle("opc", on);
+  document.querySelectorAll("fieldset.ctl").forEach(f => f.disabled = on);
+  stopAll("Sistema", on ? "Cambio a mando OPC UA: ejes parados por seguridad" : "Cambio a mando local: ejes parados por seguridad");
+  if(on) connect(); else disconnect();
+}
+opcSw.addEventListener("change", () => setMode(opcSw.checked));
+
+function connect(){
+  disconnect();
+  setWs("Conectando…");
+  try{
+    ws = new WebSocket(wsUrl.value.trim());
+    ws.onopen = () => { setWs("Conectado", "ok"); log("OPC UA", "Puente conectado"); };
+    ws.onmessage = ev => { try{ handleIn(JSON.parse(ev.data)); }catch(e){ log("OPC UA", "Mensaje no válido"); } };
+    ws.onerror = () => setWs("Sin conexión", "bad");
+    ws.onclose = () => {
+      setWs("Sin conexión", "bad");
+      if(opcMode){ stopAll("OPC UA", "Comunicación perdida: ejes parados"); wsTimer = setTimeout(() => { if(opcMode) connect(); }, 3000); }
+    };
+  }catch(e){ setWs("Sin conexión", "bad"); }
+}
+function disconnect(){
+  clearTimeout(wsTimer);
+  if(ws){ ws.onclose = null; try{ ws.close(); }catch(e){} ws = null; }
+  setWs("Desconectado");
+}
+wsUrl.addEventListener("change", () => { if(opcMode) connect(); });
+
+/* Entrada desde CODESYS: {aCmd:[{...}×4], xEmergencia, xRearme} (puede venir parcial) */
+function handleIn(msg){
+  if(!msg || typeof msg !== "object") return;
+  if(Array.isArray(msg.aCmd)) msg.aCmd.forEach((c,i) => { if(opcIn.aCmd[i] && c) Object.assign(opcIn.aCmd[i], c); });
+  if("xEmergencia" in msg) opcIn.xEmergencia = !!msg.xEmergencia;
+  if("xRearme" in msg) opcIn.xRearme = !!msg.xRearme;
+  scanOpc();
+}
+const rise = (now, old) => !!now && !old;
+function scanOpc(){
+  emgPlc = opcIn.xEmergencia; updEmg();           /* la emergencia del PLC se atiende siempre */
+  if(rise(opcIn.xRearme, opcPrev.xRearme)) doRearme("OPC UA");
+  if(opcMode){
+    opcIn.aCmd.forEach((c,i) => {
+      const o = opcPrev.aCmd[i], pos = +c.rPosition, vel = +c.rVelocity;
+      if(rise(c.xStop, o.xStop)) cmd(i, "stop", {}, "OPC UA");
+      if(rise(c.xExecuteAbs, o.xExecuteAbs)) cmd(i, "moveAbs", {pos, vel}, "OPC UA");
+      if(rise(c.xMoveVel, o.xMoveVel)) cmd(i, "moveVel", {pos, vel}, "OPC UA");
+      if(rise(c.xSetHome, o.xSetHome)) cmd(i, "setHome", {}, "OPC UA");
+      if(rise(c.xHome, o.xHome)) cmd(i, "goHome", {pos, vel}, "OPC UA");
+    });
+  }
+  opcPrev = JSON.parse(JSON.stringify(opcIn));
+}
+const stateName = a => a.error ? "ErrorStop" : ({idle:"Standstill", abs:"DiscreteMotion", home:"Homing", vel:"ContinuousMotion", stop:"Stopping", qstop:"Stopping"})[a.mode];
+function outputs(){
+  return {aSts: AXES.map(a => ({rActPos:+a.pos.toFixed(3), rActVel:+a.vel.toFixed(3), rHome:+a.home.toFixed(3),
+    xBusy:a.mode !== "idle", xDone:a.done, xError:a.error, sEstado:stateName(a)})), xEmgActiva:emgLatched};
+}
+setInterval(() => { if(ws && ws.readyState === 1){ try{ ws.send(JSON.stringify(outputs())); }catch(e){} } }, 100);
+/* Para probar sin puente, desde la consola del navegador:
+   simOpc.inject({aCmd:[{rPosition:180, rVelocity:90, xExecuteAbs:true}]}) y luego {aCmd:[{xExecuteAbs:false}]} */
+window.simOpc = {inject: handleIn, read: outputs};
+
+/* ================= MOVIMIENTO (perfil trapezoidal) ================= */
+const ramp = (v, t, step) => Math.abs(t - v) <= step ? t : v + Math.sign(t - v) * step;
+function step(a, dt){
+  switch(a.mode){
+    case "abs": case "home": {
+      const d = a.target - a.pos;
+      const vdes = Math.sign(d) * Math.min(a.vmax, Math.sqrt(2 * a.acc * Math.abs(d)));
+      a.vel = ramp(a.vel, vdes, a.acc * dt);
+      const np = a.pos + a.vel * dt;
+      if(Math.abs(d) < 0.005 || Math.sign(a.target - np) !== Math.sign(d)){
+        a.pos = a.target; a.vel = 0; a.mode = "idle"; a.done = true;
+        log("Eje", `${a.name}: en posición ${a.pos.toFixed(2)}°`);
+      } else a.pos = np;
+      break;
+    }
+    case "vel": a.vel = ramp(a.vel, a.vTarget, a.acc * dt); a.pos += a.vel * dt; break;
+    case "stop": case "qstop":
+      a.vel = ramp(a.vel, 0, (a.mode === "qstop" ? QSTOP_ACC : a.acc) * dt); a.pos += a.vel * dt;
+      if(a.vel === 0) a.mode = "idle";
+      break;
+  }
+}
+const $ = id => document.getElementById(id);
+function paint(){
+  AXES.forEach((a,i) => {
+    $("p"+i).textContent = a.pos.toFixed(2) + "°";
+    $("v"+i).textContent = a.vel.toFixed(0) + "°/s";
+    $("h"+i).textContent = a.home.toFixed(2) + "°";
+    $("d"+i).textContent = a.done ? "TRUE" : "FALSE";
+    $("st"+i).textContent = stateName(a);
+    $("ax"+i).classList.toggle("err", a.error);
+    $("run"+i).classList.toggle("on", a.mode === "vel");
+  });
+}
+
+/* ================= ESCENA 3D ================= */
+const stage = $("stage");
+let scene3d = null;
+if(window.THREE){
+  try{ scene3d = build3D(); }catch(e){ scene3d = null; }
+}
+if(!scene3d){
+  const m = document.createElement("div"); m.className = "nogl";
+  m.textContent = "No se ha podido cargar la vista 3D en este navegador. Los ejes funcionan igual: mira sus valores abajo.";
+  stage.appendChild(m);
+}
+
+function label(text, color){
+  const c = document.createElement("canvas"); c.width = 256; c.height = 96;
+  const g = c.getContext("2d");
+  g.fillStyle = "rgba(20,24,30,.85)"; g.beginPath(); g.roundRect ? g.roundRect(8,14,240,68,12) : g.rect(8,14,240,68); g.fill();
+  g.fillStyle = color; g.fillRect(8,14,14,68);
+  g.fillStyle = "#fff"; g.font = "bold 40px 'Chakra Petch', sans-serif"; g.textBaseline = "middle"; g.fillText(text, 36, 50);
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c), depthTest:false}));
+  s.scale.set(1.1, .41, 1); return s;
+}
+function build3D(){
+  const T = THREE;
+  const renderer = new T.WebGLRenderer({antialias:true, alpha:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  stage.prepend(renderer.domElement);
+  const scene = new T.Scene();
+  const cam = new T.PerspectiveCamera(38, 1, .1, 100);
+  cam.position.set(5.2, 5.4, 7.2);
+  const ctl = T.OrbitControls ? new T.OrbitControls(cam, renderer.domElement) : null;
+  if(ctl){ ctl.target.set(0, .5, 0); ctl.enableDamping = true; ctl.maxPolarAngle = Math.PI * .48; ctl.minDistance = 4; ctl.maxDistance = 16; }
+  scene.add(new T.HemisphereLight(0xffffff, 0x444a55, .9));
+  const sun = new T.DirectionalLight(0xffffff, .9); sun.position.set(4, 8, 5); sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, {left:-5, right:5, top:5, bottom:-5}); scene.add(sun);
+
+  const M = (c, o={}) => new T.MeshStandardMaterial({color:c, roughness:.6, metalness:.1, ...o});
+  const box = (w,h,d,mat) => { const m = new T.Mesh(new T.BoxGeometry(w,h,d), mat); m.castShadow = m.receiveShadow = true; return m; };
+  /* suelo y mesa */
+  const floor = new T.Mesh(new T.PlaneGeometry(40,40), M(0x8a929c, {roughness:1}));
+  floor.rotation.x = -Math.PI/2; floor.position.y = -1.6; floor.receiveShadow = true; scene.add(floor);
+  const top = box(6, .22, 4.2, M(0x5d6672, {metalness:.3})); scene.add(top);
+  const edge = box(6.1, .08, 4.3, M(0xf2b705)); edge.position.y = -.14; scene.add(edge);
+  [[-2.8,-1.9],[2.8,-1.9],[-2.8,1.9],[2.8,1.9]].forEach(([x,z]) => { const l = box(.16,1.5,.16,M(0x3b4552)); l.position.set(x,-.86,z); scene.add(l); });
+
+  const spots = [[-1.5,-1],[1.5,-1],[-1.5,1],[1.5,1]];
+  const rigs = AXES.map((a,i) => {
+    const g = new T.Group(); g.position.set(spots[i][0], .11, spots[i][1]); scene.add(g);
+    const col = new T.Color(a.color);
+    /* dial en la mesa */
+    const ring = new T.Mesh(new T.RingGeometry(.78,.9,64), M(0x2a313b, {side:T.DoubleSide}));
+    ring.rotation.x = -Math.PI/2; ring.position.y = .012; g.add(ring);
+    for(let k = 0; k < 12; k++){
+      const t = box(k % 3 ? .03 : .05, .02, k % 3 ? .1 : .16, M(k === 0 ? 0xc62f2f : 0xdfe3e8));
+      const ang = k * Math.PI / 6; t.position.set(Math.cos(ang)*.84, .02, -Math.sin(ang)*.84); t.rotation.y = ang + Math.PI/2; g.add(t);
+    }
+    const homeMk = new T.Mesh(new T.ConeGeometry(.07,.2,12), M(col, {emissive:col, emissiveIntensity:.4}));
+    homeMk.rotation.z = Math.PI/2; const homePiv = new T.Group(); homeMk.position.set(1.0,.06,0); homePiv.add(homeMk); g.add(homePiv);
+    /* cuerpo del servo */
+    const body = box(.86,.66,.86, M(0x252b33, {metalness:.4, roughness:.45})); body.position.y = .33; g.add(body);
+    const band = box(.88,.09,.88, M(col)); band.position.y = .56; g.add(band);
+    const led = new T.Mesh(new T.SphereGeometry(.05,16,12), M(0x333333, {emissive:0x000000})); led.position.set(0,.4,.44); g.add(led);
+    const flange = new T.Mesh(new T.CylinderGeometry(.3,.3,.1,40), M(0xc9ced6, {metalness:.8, roughness:.3})); flange.position.y = .71; flange.castShadow = true; g.add(flange);
+    /* rotor con brazo */
+    const rotor = new T.Group(); rotor.position.y = .78; g.add(rotor);
+    const arm = box(.95,.08,.16, M(0xdfe3e8, {metalness:.6, roughness:.35})); arm.position.x = .45; rotor.add(arm);
+    const tip = new T.Mesh(new T.CylinderGeometry(.09,.09,.22,24), M(col, {emissive:col, emissiveIntensity:.25})); tip.position.set(.9,.07,0); tip.castShadow = true; rotor.add(tip);
+    const hub = new T.Mesh(new T.CylinderGeometry(.12,.12,.12,24), M(0x3b4552)); rotor.add(hub);
+    const lb = label(a.name, a.color); lb.position.set(0, 1.45, 0); g.add(lb);
+    return {rotor, homePiv, led};
+  });
+  const resize = () => { const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); };
+  const ro = new ResizeObserver(resize); ro.observe(stage); resize();
+  return {
+    render(){
+      AXES.forEach((a,i) => {
+        const r = rigs[i], rad = T.MathUtils.degToRad;
+        r.rotor.rotation.y = rad(a.pos);
+        r.homePiv.rotation.y = rad(a.home);
+        const moving = a.mode !== "idle";
+        r.led.material.emissive.setHex(a.error ? 0xc62f2f : moving ? 0x3ddc84 : 0x1f6f3f);
+      });
+      if(ctl) ctl.update();
+      renderer.render(scene, cam);
+    }
+  };
+}
+
+/* ================= BUCLE ================= */
+let last = performance.now();
+function loop(now){
+  const dt = Math.min((now - last) / 1000, .05); last = now;
+  AXES.forEach(a => step(a, dt));
+  paint();
+  if(scene3d) scene3d.render();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+/* Copiar GVL */
+$("copy").addEventListener("click", async () => {
+  try{ await navigator.clipboard.writeText($("gvl").textContent); $("copy").textContent = "Copiado"; }
+  catch(e){ $("copy").textContent = "Selecciona y copia"; }
+  setTimeout(() => $("copy").textContent = "Copiar", 1800);
+});
+log("Sistema", "Simulador listo en modo local");
+}
+</script>
+</body>
+</html>
